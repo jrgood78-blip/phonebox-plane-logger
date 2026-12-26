@@ -29,7 +29,7 @@ containing your `lat`, `lon`, and `radius_km`. The logger reads the same
 config, so there is nothing extra to configure.
 
 ```bash
-git clone https://github.com/<your-username>/phonebox-plane-logger.git
+git clone https://github.com/jrgood78-blip/phonebox-plane-logger.git
 cd phonebox-plane-logger
 bash install.sh
 ```
