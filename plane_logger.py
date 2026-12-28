@@ -13,7 +13,7 @@ and records each aircraft *visit* in planes.db (SQLite):
 A visit is flagged "overhead" if the plane ever came within OVERHEAD_KM.
 
 Usage:
-  python3 plane_logger.py            # run the logger (what the service does)
+  python3 plane_logger.py            # numbered menu (in a terminal)\n  python3 plane_logger.py menu       # same menu, explicitly
   python3 plane_logger.py top        # most frequent visitors
   python3 plane_logger.py recent     # latest visits
   python3 plane_logger.py today      # today's summary
@@ -361,6 +361,45 @@ def cmd_special(db, limit=30):
         )
 
 
+def cmd_menu(db):
+    """Numbered menu so `planes` is all you have to remember."""
+    while True:
+        print()
+        print("Plane logger — pick one:")
+        print("  1) Today\'s summary")
+        print("  2) Recent visits")
+        print("  3) Most frequent visitors")
+        print("  4) Interesting planes (As Seen on TV, military...)")
+        print("  5) Look up one plane (tail number or hex)")
+        print("  q) Quit")
+        try:
+            choice = input("Number: ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        print()
+        if choice == "1":
+            cmd_today(db)
+        elif choice == "2":
+            cmd_recent(db)
+        elif choice == "3":
+            cmd_top(db)
+        elif choice == "4":
+            cmd_special(db)
+        elif choice == "5":
+            try:
+                query = input("Tail number or hex: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return
+            if query:
+                cmd_plane(db, query)
+        elif choice in ("q", "quit", "exit", ""):
+            return
+        else:
+            print("Pick 1-5, or q to quit.")
+
+
 def self_test():
     import tempfile, os
     global DB_PATH
@@ -420,12 +459,17 @@ def main(argv):
             cmd_today(db)
         elif cmd == "special":
             cmd_special(db)
+        elif cmd == "menu":
+            cmd_menu(db)
         elif cmd == "plane" and len(argv) > 1:
             cmd_plane(db, argv[1])
         else:
             print(__doc__)
         return
-    run_logger()
+    if sys.stdin.isatty():
+        cmd_menu(open_db())
+    else:
+        run_logger()
 
 
 if __name__ == "__main__":
