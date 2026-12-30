@@ -237,6 +237,7 @@ def run_logger():
     alerts_loaded = time.time()
     print(f"plane logger: watching {radius_km:.0f} km around {lat},{lon} "
           f"({len(alerts)} interesting aircraft on file)", flush=True)
+    backoff = 0  # seconds to wait after a failed poll; grows on repeats
     while True:
         started = time.time()
         try:
@@ -252,8 +253,15 @@ def run_logger():
                 print(f"new: {describe(ac, dist)}{tag}{star}", flush=True)
             if closed:
                 print(f"closed {closed} visit(s)", flush=True)
+            backoff = 0
         except Exception as exc:  # keep running through network hiccups
-            print(f"poll failed: {exc}", flush=True)
+            # Back off instead of hammering: 1 min, 2, 4, ... up to 30 min.
+            # A 429 (rate limited) especially needs quiet time to clear.
+            backoff = min(1800, max(60, backoff * 2))
+            print(f"poll failed: {exc} — waiting {backoff // 60} min "
+                  f"before retrying", flush=True)
+            time.sleep(backoff)
+            continue
         elapsed = time.time() - started
         time.sleep(max(1, POLL_SECS - elapsed))
 
