@@ -2,8 +2,9 @@
 """Plane visit logger for the PhoneBox plane-radar add-on.
 
 Runs beside radar.py (it does not modify it). Reads lat/lon/radius_km from
-the add-on's config.json in this same folder, polls adsb.lol every 15 s,
-and records each aircraft *visit* in planes.db (SQLite):
+the add-on's config.json in this same folder, polls adsb.lol every 60 s
+(with adsb.fi as a fallback if adsb.lol rate-limits), and records each
+aircraft *visit* in planes.db (SQLite):
 
   - A visit starts when an aircraft (by permanent ICAO hex) first appears.
   - It ends after the aircraft has been absent for 10 minutes.
@@ -37,7 +38,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "config.json"
 DB_PATH = HERE / "planes.db"
-POLL_SECS = 15
+POLL_SECS = 60
 ABSENT_CLOSE_SECS = 600      # gone 10 minutes = visit over
 OVERHEAD_KM = 15.0           # "actually overhead" ring
 USER_AGENT = "phonebox-plane-logger/1.1 (personal use)"
@@ -68,11 +69,20 @@ def haversine_km(lat1, lon1, lat2, lon2):
 
 def fetch_aircraft(lat, lon, radius_km):
     dist_nm = max(1, int(round(radius_km / 1.852)))
-    url = f"https://api.adsb.lol/v2/lat/{lat}/lon/{lon}/dist/{dist_nm}"
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    return data.get("ac") or data.get("aircraft") or []
+    # adsb.lol first; if it rate-limits (429), fall back to adsb.fi, which
+    # serves the same data (note its URL needs the /api prefix). Only give
+    # up if both fail.
+    last_exc = None
+    for base in ("https://api.adsb.lol/v2", "https://opendata.adsb.fi/api/v2"):
+        url = f"{base}/lat/{lat}/lon/{lon}/dist/{dist_nm}"
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            return data.get("ac") or data.get("aircraft") or []
+        except Exception as exc:
+            last_exc = exc
+    raise last_exc
 
 
 def open_db():
